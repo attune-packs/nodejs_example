@@ -1,9 +1,9 @@
 # HTTP Example Action
-# Demonstrates using node-fetch to make HTTP calls
+# Demonstrates using Node.js HTTP modules to make HTTP calls
 
 ref: nodejs_example.http_example
 label: "HTTP Example"
-description: "Makes an HTTP GET request to example.com using the node-fetch library"
+description: "Makes an HTTP GET request to example.com using Node.js HTTP modules"
 enabled: true
 
 # Runner type

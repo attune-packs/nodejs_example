@@ -1,17 +1,17 @@
 # Node.js Example Pack for Attune
 
-A complete example pack demonstrating Node.js actions, a stateful counter sensor with keystore integration, and HTTP requests using the `node-fetch` library.
+A complete example pack demonstrating Node.js actions, a stateful counter sensor with live cache state, and HTTP requests using Node.js built-in modules.
 
 ## Purpose
 
 This pack exercises as many parts of the Attune SDLC as possible:
 
 - **Node.js actions** with the wrapper-based execution model
-- **Node.js sensor** with RabbitMQ rule lifecycle integration (amqplib)
+- **Node.js sensor** using the Attune SDK and notifier WebSocket
 - **Trigger types** with structured payload schemas
 - **Rules** connecting triggers to actions with parameter mapping
-- **Keystore integration** for persistent sensor state across restarts
-- **External Node.js dependencies** (`node-fetch`, `amqplib`)
+- **Live cache integration** for persistent sensor state across restarts
+- **Pack-managed npm dependencies** (`attune-sdk`)
 - **Per-rule scoped state** — each rule subscription gets its own counter
 
 ## Components
@@ -21,7 +21,7 @@ This pack exercises as many parts of the Attune SDLC as possible:
 | Ref | Description |
 |-----|-------------|
 | `nodejs_example.hello` | Returns `"Hello, Node.js"` — minimal action |
-| `nodejs_example.http_example` | Uses `node-fetch` to GET `https://example.com` |
+| `nodejs_example.http_example` | Uses Node.js HTTP modules to GET `https://example.com` |
 | `nodejs_example.read_counter` | Consumes a counter value and returns a formatted message |
 
 ### Triggers
@@ -34,7 +34,7 @@ This pack exercises as many parts of the Attune SDLC as possible:
 
 | Ref | Description |
 |-----|-------------|
-| `nodejs_example.counter_sensor` | Manages per-rule counters stored in the Attune keystore |
+| `nodejs_example.counter_sensor` | Manages per-rule counters stored in a sensor-owned live cache |
 
 ### Rules
 
@@ -86,8 +86,7 @@ cp -r nodejs_example /opt/attune/packs/nodejs_example
 
 Declared in `package.json`:
 
-- `node-fetch@^2.7.0` — HTTP client for the `http_example` action (CJS-compatible v2)
-- `amqplib@^0.10.4` — RabbitMQ client for the counter sensor
+- `attune-sdk` provides the managed sensor lifecycle and API authentication.
 
 These are installed automatically when the pack is loaded by a Node.js worker with dependency management enabled.
 
@@ -95,43 +94,11 @@ These are installed automatically when the pack is loaded by a Node.js worker wi
 
 ### Counter Sensor Flow
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                   counter_sensor.js                      │
-│                                                          │
-│  1. Startup: fetch active rules from GET /api/v1/rules   │
-│  2. Listen: RabbitMQ queue sensor.nodejs_example.*       │
-│     for rule.created / rule.enabled / rule.disabled /    │
-│     rule.deleted messages                                │
-│  3. Per active rule, spawn a setInterval timer:          │
-│                                                          │
-│     ┌────────────────────────────────────────┐           │
-│     │  Timer (1 tick/sec per rule)            │           │
-│     │                                        │           │
-│     │  GET /api/v1/keys/{ref} → read counter │           │
-│     │  counter += 1                          │           │
-│     │  PUT /api/v1/keys/{ref} → write back   │           │
-│     │  POST /api/v1/events → emit event      │           │
-│     └────────────────────────────────────────┘           │
-│                                                          │
-│  4. On shutdown: clearTimeout all timers gracefully      │
-└──────────────────────────────────────────────────────────┘
-```
-
-### Keystore Key Naming
-
-Each rule gets its own sensor-owned counter Key. The create request uses this
-local ref:
-
-```
-counter_<24-character-rule-ref-hash>
-```
-
-For example, a rule with ref `nodejs_example.count_and_log` stores its counter at:
-
-```
-sensor.nodejs_example.counter_sensor.counter_0123456789abcdef01234567
-```
+The sensor reads initial rule bindings from stdin and receives lifecycle updates
+over the notifier WebSocket. Each active rule has one entry in the sensor-owned
+`counters` live cache, identified by the rule ref. The sensor saves the next
+counter using the cache revision and then emits the counter event. The revision
+check prevents concurrent polls from overwriting each other's state.
 
 ### Event Payload
 
@@ -152,8 +119,8 @@ The included `count_and_log` rule maps trigger payload fields to action paramete
 
 ```yaml
 action_params:
-  counter: "{{ trigger.payload.counter }}"
-  rule_ref: "{{ trigger.payload.rule_ref }}"
+  counter: "{{ event.payload.counter }}"
+  rule_ref: "{{ event.payload.rule_ref }}"
 ```
 
 The `read_counter` action then returns:
@@ -192,8 +159,7 @@ attune action execute nodejs_example.read_counter --param counter=99 --param rul
 ### Enable the rule to start the counter sensor loop
 
 ```bash
-# The rule is enabled by default when the pack is loaded.
-# To manually enable/disable:
+# The rule ships disabled. Enable it for the demo and disable it afterward.
 attune rule enable nodejs_example.count_and_log
 attune rule disable nodejs_example.count_and_log
 
@@ -202,11 +168,6 @@ attune execution list --action nodejs_example.read_counter
 ```
 
 ## Configuration
-
-The pack supports the following configuration in `pack.yaml`:
-
-| Setting | Default | Description |
-|---------|---------|-------------|
 
 The sensor supports these parameters:
 
@@ -223,31 +184,12 @@ The trigger supports per-rule configuration:
 ## Development
 
 ```bash
-# Install dependencies locally
-npm install
+# Run the release tests on Node.js 18 or later
+npm test
 
-# Run the sensor manually for testing
-export ATTUNE_API_URL=http://localhost:8080
-export ATTUNE_API_TOKEN=<your-token>
-export ATTUNE_MQ_URL=amqp://guest:guest@localhost:5672/
-node sensors/counter_sensor.js
-
-# Run an action manually (direct execution)
-node actions/hello.js
+# Run an action manually
+printf '%s\n' '{"name":"Node.js"}' | node actions/hello.js
 ```
-
-## Comparison with Python Example Pack
-
-This pack is a direct Node.js equivalent of the `python_example` pack. Both exercise the same Attune features but use their respective language ecosystems:
-
-| Feature | Python Pack | Node.js Pack |
-|---------|-------------|--------------|
-| HTTP client | `requests` | `node-fetch` |
-| RabbitMQ client | `pika` | `amqplib` |
-| Concurrency model | `threading.Thread` + `threading.Event` | `setTimeout` + `EventEmitter` |
-| Sensor API calls | `requests` (same lib as actions) | Built-in `http`/`https` (no extra deps) |
-| Dependency file | `requirements.txt` | `package.json` |
-| Module exports | `def run(**kwargs)` | `module.exports = { run }` |
 
 ## License
 

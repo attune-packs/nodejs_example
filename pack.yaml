@@ -1,10 +1,10 @@
 # Node.js Example Pack
-# Demonstrates Node.js actions, sensors, triggers, and keystore integration
+# Demonstrates Node.js actions, sensors, triggers, and live cache state
 
 ref: nodejs_example
 label: "Node.js Example Pack"
-description: "Example pack demonstrating Node.js actions, a counter sensor with keystore integration, and HTTP requests"
-version: "1.0.1"
+description: "Example pack demonstrating Node.js actions, a counter sensor with live cache state, and HTTP requests"
+version: "1.0.2"
 license: MIT
 author: "Attune Team"
 email: "support@attune.io"
@@ -21,11 +21,10 @@ meta:
     - "examples"
     - "counter"
     - "sensor"
-    - "keystore"
+    - "cache"
     - "http"
   node_dependencies:
-    - "node-fetch@^3.3.0"
-    - "amqplib@^0.10.0"
+    - "attune-sdk@0.5.19"
   documentation_url: "https://github.com/attune-automation/pack-nodejs-example"
   repository_url: "https://github.com/attune-automation/pack-nodejs-example"
 
@@ -49,8 +48,8 @@ testing:
     path: tests
   runners:
     release:
-      type: unittest
-      entry_point: tests/test_release.py
+      type: script
+      entry_point: tests/run-release.sh
       timeout: 60
       result_format: simple
   min_pass_rate: 1.0
