@@ -1,13 +1,13 @@
 # Counter Sensor
-# Emits incrementing counter events, storing state in the Attune keystore
+# Emits incrementing counter events, storing state in the sensor-owned live cache
 #
 # Each subscribing rule gets its own independent counter, keyed by rule ref.
-# The sensor listens for rule lifecycle events via RabbitMQ and manages
-# per-rule timer loops that emit one event per second (configurable).
+# The sensor reads initial rules from stdin and subscribes to the notifier
+# WebSocket for lifecycle updates.
 
 ref: nodejs_example.counter_sensor
 label: "Counter Sensor"
-description: "Emits periodic counter events with per-rule state stored in the Attune keystore"
+description: "Emits periodic counter events with per-rule state stored in the sensor-owned live cache"
 enabled: true
 
 # Sensor runner type
@@ -34,12 +34,16 @@ parameters:
 # Poll interval (how often the sensor checks for events)
 poll_interval: 1
 
+config:
+  cache_permission_set_refs:
+    - nodejs_example.counter_state_writer
+
 # Tags for categorization
 tags:
   - counter
   - nodejs
   - example
-  - keystore
+  - cache
 
 # Metadata
 meta:
@@ -47,15 +51,15 @@ meta:
   system: false
   description: |
     The counter sensor demonstrates a stateful Node.js sensor that integrates
-    with the Attune keystore. It maintains a separate monotonically-increasing
+    with the sensor-owned live cache. It maintains a separate monotonically-increasing
     counter for each subscribing rule, persisting the value in the keystore
     so that counters survive sensor restarts.
 
     Features exercised:
     - Node.js sensor lifecycle (startup, rule subscription, shutdown)
-    - RabbitMQ integration (amqplib) for rule lifecycle events
-    - Attune keystore API for persistent state (GET/PUT/POST /api/v1/keys)
-    - Per-rule scoped state via keystore key naming
+    - SDK-managed rule lifecycle over the notifier WebSocket
+    - Scoped live cache API for persistent counter state
+    - One cache entry per active rule
     - Periodic event emission via POST /events API
     - Graceful shutdown with timer cleanup
 

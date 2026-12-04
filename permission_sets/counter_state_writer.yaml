@@ -1,0 +1,10 @@
+ref: nodejs_example.counter_state_writer
+label: Counter State Writer
+description: Read and update the example counter sensor's cache.
+grants:
+  - resource: caches
+    actions: [read, update]
+    constraints:
+      refs: [nodejs_example.counter_state]
+      owner_types: [sensor]
+      owner_refs: [nodejs_example.counter_sensor]
